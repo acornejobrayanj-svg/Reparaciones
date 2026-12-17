@@ -124,6 +124,7 @@ function Dashboard({ session, onSignOut }: DashboardProps) {
   const [repairs, setRepairs] = useState<Repair[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [demoLoading, setDemoLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
@@ -228,6 +229,31 @@ function Dashboard({ session, onSignOut }: DashboardProps) {
     window.setTimeout(() => setNotice(''), 2800)
   }
 
+  const loadDemoRepairs = async () => {
+    setDemoLoading(true)
+    setError('')
+    const dateFromToday = (days: number) => {
+      const date = new Date()
+      date.setDate(date.getDate() + days)
+      return date.toISOString().slice(0, 10)
+    }
+    const demoRepairs = [
+      { customer: 'Ana Torres', phone: '987654321', device: 'iPhone 13', issue: 'Pantalla rota y táctil intermitente', cost: 280, advance: 100, delivery_date: dateFromToday(3), delivered: false },
+      { customer: 'Luis Mendoza', phone: '986543210', device: 'Samsung Galaxy A54', issue: 'El equipo no enciende', cost: 190, advance: 50, delivery_date: dateFromToday(5), delivered: false },
+      { customer: 'Mariana Rojas', phone: '985432109', device: 'Xiaomi Redmi Note 12', issue: 'La batería se descarga muy rápido', cost: 145, advance: 0, delivery_date: dateFromToday(-2), delivered: false },
+      { customer: 'Carlos Paredes', phone: '984321098', device: 'Motorola G84', issue: 'Conector de carga dañado', cost: 160, advance: 80, delivery_date: dateFromToday(-4), delivered: true },
+    ]
+    const { data, error: demoError } = await supabase.from('repairs').insert(demoRepairs).select()
+    if (demoError) {
+      setError('No pudimos cargar los clientes ficticios.')
+    } else {
+      setRepairs((current) => [...(data as Repair[]), ...current])
+      setNotice('Se cargaron 4 reparaciones de demostración.')
+      window.setTimeout(() => setNotice(''), 2800)
+    }
+    setDemoLoading(false)
+  }
+
   const expiryWarning = session.expires_at ? session.expires_at - Math.floor(Date.now() / 1000) < 3600 : false
   const firstName = profile?.name?.split(' ')[0] || 'Técnico'
 
@@ -249,7 +275,7 @@ function Dashboard({ session, onSignOut }: DashboardProps) {
           {error && <div className="form-alert error page-alert">{error}<button onClick={() => setError('')}>×</button></div>}
           {notice && <div className="toast success"><span>✓</span>{notice}</div>}
           <section className="summary-grid"><div className="summary-card dark-card"><div className="summary-icon">▦</div><div><span>En taller</span><strong>{activeRepairs.length}</strong><small>{overdueCount ? `${overdueCount} con entrega atrasada` : 'Todo en orden por ahora'}</small></div></div><div className="summary-card"><div className="summary-icon blue">◒</div><div><span>Adelantos recibidos</span><strong>{formatMoney(totalAdvance)}</strong><small>De todas tus reparaciones</small></div></div><div className="summary-card"><div className="summary-icon amber">$</div><div><span>Saldo por cobrar</span><strong>{formatMoney(totalBalance)}</strong><small>De equipos en taller</small></div></div></section>
-          <section className="workspace-card"><div className="workspace-head"><div><h2>Ordenes de reparación</h2><p>Administra los equipos que ingresan a tu taller.</p></div><div className="search-box"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar cliente o equipo" /></div></div><div className="tabs"><button className={tab === 'active' ? 'tab active' : 'tab'} onClick={() => setTab('active')}>En taller <span>{activeRepairs.length}</span></button><button className={tab === 'delivered' ? 'tab active' : 'tab'} onClick={() => setTab('delivered')}>Entregados <span>{repairs.length - activeRepairs.length}</span></button></div>{filteredRepairs.length === 0 ? <EmptyState tab={tab} hasSearch={Boolean(search)} onAdd={openNewRepair} /> : <div className="repair-list">{filteredRepairs.map((repair) => <RepairCard key={repair.id} repair={repair} onEdit={openEditRepair} onDeliver={markDelivered} onDelete={deleteRepair} />)}</div>}</section>
+          <section className="workspace-card"><div className="workspace-head"><div><h2>Ordenes de reparación</h2><p>Administra los equipos que ingresan a tu taller.</p></div><div className="search-box"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar cliente o equipo" /></div></div><div className="tabs"><button className={tab === 'active' ? 'tab active' : 'tab'} onClick={() => setTab('active')}>En taller <span>{activeRepairs.length}</span></button><button className={tab === 'delivered' ? 'tab active' : 'tab'} onClick={() => setTab('delivered')}>Entregados <span>{repairs.length - activeRepairs.length}</span></button></div>{filteredRepairs.length === 0 ? <EmptyState tab={tab} hasSearch={Boolean(search)} onAdd={openNewRepair} onSeed={loadDemoRepairs} seeding={demoLoading} /> : <div className="repair-list">{filteredRepairs.map((repair) => <RepairCard key={repair.id} repair={repair} onEdit={openEditRepair} onDeliver={markDelivered} onDelete={deleteRepair} />)}</div>}</section>
         </div>
       </main>
       {modalOpen && <RepairModal form={form} editing={Boolean(editingId)} saving={saving} error={error} onChange={updateForm} onSubmit={handleSaveRepair} onClose={() => setModalOpen(false)} />}
@@ -257,9 +283,9 @@ function Dashboard({ session, onSignOut }: DashboardProps) {
   )
 }
 
-type EmptyStateProps = { tab: Tab; hasSearch: boolean; onAdd: () => void }
-function EmptyState({ tab, hasSearch, onAdd }: EmptyStateProps) {
-  return <div className="empty-state"><div className="empty-icon">{hasSearch ? '⌕' : '▦'}</div><h3>{hasSearch ? 'No encontramos coincidencias' : tab === 'active' ? 'Todavía no tienes reparaciones' : 'Aún no hay equipos entregados'}</h3><p>{hasSearch ? 'Prueba con otro nombre de cliente o equipo.' : tab === 'active' ? 'Registra tu primera orden y empieza a organizar tu taller.' : 'Cuando entregues un equipo, aparecerá aquí.'}</p>{tab === 'active' && !hasSearch && <button className="secondary-button" onClick={onAdd}>Registrar reparación</button>}</div>
+type EmptyStateProps = { tab: Tab; hasSearch: boolean; onAdd: () => void; onSeed: () => Promise<void>; seeding: boolean }
+function EmptyState({ tab, hasSearch, onAdd, onSeed, seeding }: EmptyStateProps) {
+  return <div className="empty-state"><div className="empty-icon">{hasSearch ? '⌕' : '▦'}</div><h3>{hasSearch ? 'No encontramos coincidencias' : tab === 'active' ? 'Todavía no tienes reparaciones' : 'Aún no hay equipos entregados'}</h3><p>{hasSearch ? 'Prueba con otro nombre de cliente o equipo.' : tab === 'active' ? 'Registra tu primera orden o carga datos ficticios para probar el panel.' : 'Cuando entregues un equipo, aparecerá aquí.'}</p>{tab === 'active' && !hasSearch && <div className="empty-actions"><button className="secondary-button" onClick={onAdd}>Registrar reparación</button><button className="text-button" onClick={onSeed} disabled={seeding}>{seeding ? 'Cargando datos...' : 'Cargar clientes ficticios'}</button></div>}</div>
 }
 
 type RepairCardProps = { repair: Repair; onEdit: (repair: Repair) => void; onDeliver: (repair: Repair) => Promise<void>; onDelete: (repair: Repair) => Promise<void> }
